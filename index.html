@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Task Board</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface2: #f0ede8;
+    --border: rgba(0,0,0,0.09);
+    --border2: rgba(0,0,0,0.16);
+    --text: #1a1917;
+    --text2: #6b6860;
+    --text3: #a09d98;
+    --radius: 10px;
+    --radius-sm: 7px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-drag: 0 8px 24px rgba(0,0,0,0.14);
+    --todo-dot: #b4b2a9;
+    --doing-dot: #378ADD;
+    --done-dot: #1D9E75;
+    --doing-badge-bg: #E6F1FB; --doing-badge-text: #185FA5;
+    --done-badge-bg: #E1F5EE; --done-badge-text: #0F6E56;
+    --tag-work-bg: #E6F1FB; --tag-work-text: #185FA5;
+    --tag-personal-bg: #FAEEDA; --tag-personal-text: #854F0B;
+    --tag-urgent-bg: #FCEBEB; --tag-urgent-text: #A32D2D;
+    --tag-idea-bg: #EEEDFE; --tag-idea-text: #534AB7;
+    --tag-meeting-bg: #E1F5EE; --tag-meeting-text: #0F6E56;
+    --accent: #378ADD;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1917;
+      --surface: #242320;
+      --surface2: #2c2b28;
+      --border: rgba(255,255,255,0.08);
+      --border2: rgba(255,255,255,0.14);
+      --text: #f0ede8;
+      --text2: #9a9790;
+      --text3: #6b6860;
+      --shadow: 0 1px 3px rgba(0,0,0,0.3);
+      --shadow-drag: 0 8px 24px rgba(0,0,0,0.5);
+      --doing-badge-bg: #0C447C; --doing-badge-text: #B5D4F4;
+      --done-badge-bg: #085041; --done-badge-text: #9FE1CB;
+      --tag-work-bg: #0C447C; --tag-work-text: #B5D4F4;
+      --tag-personal-bg: #633806; --tag-personal-text: #FAC775;
+      --tag-urgent-bg: #791F1F; --tag-urgent-text: #F7C1C1;
+      --tag-idea-bg: #3C3489; --tag-idea-text: #CECBF6;
+      --tag-meeting-bg: #085041; --tag-meeting-text: #9FE1CB;
+    }
+  }
+
+  body {
+    font-family: -apple-system, 'Hiragino Sans', 'Noto Sans Thai', 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ---- Header ---- */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+
+  .header-left { display: flex; align-items: center; gap: 10px; }
+
+  .logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    color: white; font-size: 16px; flex-shrink: 0;
+  }
+
+  h1 {
+    font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--text);
+  }
+
+  .header-stats { display: flex; align-items: center; gap: 16px; }
+
+  .stat-item {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 13px; color: var(--text2);
+  }
+
+  .progress-wrap {
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .progress-bar {
+    width: 80px; height: 5px; background: var(--surface2);
+    border-radius: 100px; overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%; background: var(--done-dot);
+    border-radius: 100px; transition: width 0.4s ease;
+  }
+
+  .pct-label { font-size: 12px; font-weight: 600; color: var(--done-dot); min-width: 30px; }
+
+  .clear-btn {
+    background: none; border: 1px solid var(--border2);
+    border-radius: var(--radius-sm); padding: 5px 12px;
+    font-size: 12px; color: var(--text2); cursor: pointer;
+    font-family: inherit; display: flex; align-items: center; gap: 5px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .clear-btn:hover { background: var(--surface2); color: var(--text); }
+
+  /* ---- Board ---- */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    padding: 20px 24px 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+    min-height: calc(100vh - 61px);
+  }
+
+  @media (max-width: 700px) {
+    .board { grid-template-columns: 1fr; padding: 14px 14px 40px; }
+    header { padding: 12px 14px; }
+    .header-stats { display: none; }
+  }
+
+  /* ---- Column ---- */
+  .col {
+    background: var(--surface2);
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 400px;
+    transition: outline 0.1s;
+  }
+
+  .col.drag-over { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .col-header {
+    padding: 14px 14px 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .col-title {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--text2);
+  }
+
+  .col-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  .badge {
+    font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 100px; min-width: 22px; text-align: center;
+  }
+
+  .badge-todo { background: var(--surface); color: var(--text2); border: 1px solid var(--border2); }
+  .badge-doing { background: var(--doing-badge-bg); color: var(--doing-badge-text); }
+  .badge-done { background: var(--done-badge-bg); color: var(--done-badge-text); }
+
+  /* ---- Cards area ---- */
+  .cards-wrap {
+    flex: 1;
+    padding: 10px 10px 4px;
+    display: flex; flex-direction: column; gap: 8px;
+    min-height: 80px;
+  }
+
+  .empty-hint {
+    text-align: center; padding: 24px 12px;
+    font-size: 13px; color: var(--text3); line-height: 1.8;
+    border: 1.5px dashed var(--border2);
+    border-radius: var(--radius);
+    margin: 4px 0;
+  }
+
+  /* ---- Card ---- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    cursor: grab;
+    transition: box-shadow 0.15s, border-color 0.15s, transform 0.12s;
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+
+  .card:hover { border-color: var(--border2); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  .card.dragging { opacity: 0.45; cursor: grabbing; transform: rotate(1.5deg) scale(0.97); }
+  .card.drag-active { box-shadow: var(--shadow-drag); }
+
+  .card-top { display: flex; align-items: flex-start; gap: 6px; }
+
+  .card-check {
+    width: 16px; height: 16px; border: 1.5px solid var(--border2);
+    border-radius: 4px; cursor: pointer; flex-shrink: 0; margin-top: 1px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s, border-color 0.12s;
+    font-size: 10px; color: transparent;
+  }
+
+  .card-check:hover { border-color: var(--done-dot); }
+  .card.done-card .card-check { background: var(--done-dot); border-color: var(--done-dot); color: white; }
+  .card.done-card .card-text { text-decoration: line-through; color: var(--text3); }
+
+  .card-text {
+    font-size: 14px; color: var(--text); line-height: 1.5;
+    word-break: break-word; flex: 1;
+  }
+
+  .card-text[contenteditable="true"] {
+    outline: none; background: var(--surface2);
+    border-radius: 4px; padding: 1px 4px; margin: -1px -4px;
+    min-width: 40px;
+  }
+
+  .card-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 8px;
+  }
+
+  .card-tag {
+    font-size: 11px; font-weight: 500;
+    padding: 2px 8px; border-radius: 100px; cursor: pointer;
+    transition: opacity 0.12s;
+  }
+  .card-tag:hover { opacity: 0.75; }
+
+  .tag-work { background: var(--tag-work-bg); color: var(--tag-work-text); }
+  .tag-personal { background: var(--tag-personal-bg); color: var(--tag-personal-text); }
+  .tag-urgent { background: var(--tag-urgent-bg); color: var(--tag-urgent-text); }
+  .tag-idea { background: var(--tag-idea-bg); color: var(--tag-idea-text); }
+  .tag-meeting { background: var(--tag-meeting-bg); color: var(--tag-meeting-text); }
+
+  .card-actions {
+    display: flex; gap: 2px; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .card:hover .card-actions { opacity: 1; }
+
+  .act {
+    background: none; border: none; cursor: pointer;
+    padding: 3px 5px; border-radius: 5px;
+    color: var(--text3); font-size: 13px; line-height: 1;
+    transition: background 0.1s, color 0.1s;
+    display: flex; align-items: center;
+  }
+  .act:hover { background: var(--surface2); color: var(--text2); }
+  .act.del:hover { color: #E24B4A; }
+  .act svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- Add row ---- */
+  .add-area { padding: 8px 10px 12px; }
+
+  .tag-picker {
+    display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 7px;
+  }
+
+  .tp {
+    border: 1px solid var(--border2); border-radius: 100px;
+    padding: 2px 9px; font-size: 11px; font-weight: 500;
+    cursor: pointer; background: none; font-family: inherit;
+    color: var(--text2); transition: all 0.12s;
+  }
+  .tp:hover { background: var(--surface); }
+  .tp.sel { border-color: transparent; }
+  .tp[data-t="work"].sel { background: var(--tag-work-bg); color: var(--tag-work-text); }
+  .tp[data-t="personal"].sel { background: var(--tag-personal-bg); color: var(--tag-personal-text); }
+  .tp[data-t="urgent"].sel { background: var(--tag-urgent-bg); color: var(--tag-urgent-text); }
+  .tp[data-t="idea"].sel { background: var(--tag-idea-bg); color: var(--tag-idea-text); }
+  .tp[data-t="meeting"].sel { background: var(--tag-meeting-bg); color: var(--tag-meeting-text); }
+
+  .add-row { display: flex; gap: 6px; }
+
+  .add-input {
+    flex: 1; background: var(--surface);
+    border: 1px solid var(--border2); border-radius: var(--radius-sm);
+    padding: 7px 11px; font-size: 13px; color: var(--text);
+    font-family: inherit; outline: none; transition: border-color 0.15s;
+  }
+  .add-input:focus { border-color: var(--accent); }
+  .add-input::placeholder { color: var(--text3); }
+
+  .add-btn {
+    background: var(--accent); border: none;
+    border-radius: var(--radius-sm); padding: 7px 12px;
+    cursor: pointer; color: white; font-size: 18px; line-height: 1;
+    transition: opacity 0.12s, transform 0.1s;
+    display: flex; align-items: center;
+  }
+  .add-btn:hover { opacity: 0.88; }
+  .add-btn:active { transform: scale(0.95); }
+
+  /* ---- Toast ---- */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(60px);
+    background: var(--text); color: var(--bg);
+    padding: 9px 18px; border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 500;
+    opacity: 0; transition: transform 0.25s, opacity 0.25s;
+    pointer-events: none; z-index: 999;
+    white-space: nowrap;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+  /* ---- Scrollbar ---- */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo-icon">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="11" rx="1"/><rect x="14" y="18" width="7" height="3" rx="1"/>
+      </svg>
+    </div>
+    <h1>Task Board</h1>
+  </div>
+  <div class="header-stats">
+    <div class="stat-item">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+      <span id="stat-total">0 งาน</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+      <span class="pct-label" id="prog-pct">0%</span>
+    </div>
+    <button class="clear-btn" onclick="clearDone()">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      ล้าง Done
+    </button>
+  </div>
+</header>
+
+<main class="board">
+  <!-- TODO -->
+  <div class="col" id="col-todo" ondragover="onOver(event,'todo')" ondragleave="onLeave(event,'todo')" ondrop="onDrop(event,'todo')">
+    <div class="col-header">
+      <span class="col-title">
+        <span class="col-dot" style="background:var(--todo-dot)"></span>To Do
+      </span>
+      <span class="badge badge-todo" id="cnt-todo">0</span>
+    </div>
+    <div class="cards-wrap" id="cards-todo"></div>
+    <div class="add-area">
+      <div class="tag-picker" id="tp-todo"></div>
+      <div class="add-row">
+        <input class="add-input" id="inp-todo" placeholder="เพิ่มงานใหม่…" onkeydown="if(event.key==='Enter')addCard('todo')">
+        <button class="add-btn" onclick="addCard('todo')" aria-label="เพิ่ม">+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DOING -->
+  <div class="col" id="col-doing" ondragover="onOver(event,'doing')" ondragleave="onLeave(event,'doing')" ondrop="onDrop(event,'doing')">
+    <div class="col-header">
+      <span class="col-title">
+        <span class="col-dot" style="background:var(--doing-dot)"></span>Doing
+      </span>
+      <span class="badge badge-doing" id="cnt-doing">0</span>
+    </div>
+    <div class="cards-wrap" id="cards-doing"></div>
+    <div class="add-area">
+      <div class="tag-picker" id="tp-doing"></div>
+      <div class="add-row">
+        <input class="add-input" id="inp-doing" placeholder="เพิ่มงานใหม่…" onkeydown="if(event.key==='Enter')addCard('doing')">
+        <button class="add-btn" onclick="addCard('doing')" aria-label="เพิ่ม">+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DONE -->
+  <div class="col" id="col-done" ondragover="onOver(event,'done')" ondragleave="onLeave(event,'done')" ondrop="onDrop(event,'done')">
+    <div class="col-header">
+      <span class="col-title">
+        <span class="col-dot" style="background:var(--done-dot)"></span>Done
+      </span>
+      <span class="badge badge-done" id="cnt-done">0</span>
+    </div>
+    <div class="cards-wrap" id="cards-done"></div>
+    <div class="add-area">
+      <div class="tag-picker" id="tp-done"></div>
+      <div class="add-row">
+        <input class="add-input" id="inp-done" placeholder="เพิ่มงานใหม่…" onkeydown="if(event.key==='Enter')addCard('done')">
+        <button class="add-btn" onclick="addCard('done')" aria-label="เพิ่ม">+</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const COLS = ['todo','doing','done'];
+const TAG_LABELS = { work:'งาน', personal:'ส่วนตัว', urgent:'ด่วน!', idea:'ไอเดีย', meeting:'ประชุม' };
+const TAGS = Object.keys(TAG_LABELS);
+const NEXT_COL = { todo:'doing', doing:'done', done:'todo' };
+
+let tasks = [];
+let nextId = 1;
+let dragging = null;
+let selectedTags = { todo: null, doing: null, done: null };
+
+// ---- Storage ----
+function save() {
+  try { localStorage.setItem('taskboard_v2', JSON.stringify({ tasks, nextId })); } catch(e) {}
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem('taskboard_v2');
+    if (raw) {
+      const d = JSON.parse(raw);
+      tasks = d.tasks || [];
+      nextId = d.nextId || tasks.length + 1;
+      return;
+    }
+  } catch(e) {}
+  // Default sample data
+  tasks = [
+    { id:1, text:'ประชุมทีม sprint planning', col:'todo', tag:'meeting' },
+    { id:2, text:'เขียน unit test ส่วน auth', col:'todo', tag:'work' },
+    { id:3, text:'รีวิว PR จาก นาย', col:'doing', tag:'work' },
+    { id:4, text:'อัปเดต design spec', col:'doing', tag:'idea' },
+    { id:5, text:'ส่งรายงาน Q2', col:'done', tag:'urgent' },
+  ];
+  nextId = 6;
+}
+
+// ---- Tag pickers ----
+function buildTagPickers() {
+  COLS.forEach(col => {
+    const el = document.getElementById('tp-' + col);
+    el.innerHTML = TAGS.map(t =>
+      `<button class="tp${selectedTags[col]===t?' sel':''}" data-t="${t}" onclick="selectTag('${col}','${t}')">${TAG_LABELS[t]}</button>`
+    ).join('');
+  });
+}
+
+function selectTag(col, tag) {
+  selectedTags[col] = selectedTags[col] === tag ? null : tag;
+  buildTagPickers();
+}
+
+// ---- Render ----
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function moveIcon(col) {
+  if (col === 'todo') return `<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+  if (col === 'doing') return `<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
+  return `<svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>`;
+}
+
+function moveTitle(col) {
+  return col === 'todo' ? 'เริ่มทำ' : col === 'doing' ? 'เสร็จแล้ว' : 'ย้ายกลับ';
+}
+
+function render() {
+  COLS.forEach(col => {
+    const wrap = document.getElementById('cards-' + col);
+    const colTasks = tasks.filter(t => t.col === col);
+
+    if (colTasks.length === 0) {
+      wrap.innerHTML = `<div class="empty-hint">ยังไม่มีงาน<br>พิมพ์ด้านล่างเพื่อเพิ่ม</div>`;
+    } else {
+      wrap.innerHTML = colTasks.map(t => {
+        const isDone = t.col === 'done';
+        return `<div class="card${isDone?' done-card':''}" draggable="true" id="card-${t.id}"
+            ondragstart="dragStart(event,${t.id})"
+            ondragend="dragEnd()">
+          <div class="card-top">
+            <div class="card-check" onclick="toggleDone(${t.id})" title="สลับสถานะ Done">✓</div>
+            <div class="card-text" id="txt-${t.id}"
+              ondblclick="startEdit(${t.id})"
+              onblur="endEdit(${t.id})"
+              onkeydown="editKey(event,${t.id})">${escHtml(t.text)}</div>
+          </div>
+          <div class="card-footer">
+            ${t.tag ? `<span class="card-tag tag-${t.tag}" onclick="cycleTag(${t.id})" title="เปลี่ยน tag">${TAG_LABELS[t.tag]}</span>` : `<span class="card-tag" style="opacity:0.4;cursor:pointer" onclick="cycleTag(${t.id})">+ tag</span>`}
+            <div class="card-actions">
+              <button class="act" onclick="moveCard(${t.id},'${NEXT_COL[col]}')" title="${moveTitle(NEXT_COL[col])}">${moveIcon(NEXT_COL[col])}</button>
+              <button class="act del" onclick="deleteCard(${t.id})" title="ลบ">
+                <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    document.getElementById('cnt-' + col).textContent = colTasks.length;
+  });
+
+  // Stats
+  const total = tasks.length;
+  const done = tasks.filter(t => t.col === 'done').length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  document.getElementById('stat-total').textContent = total + ' งาน';
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + '%';
+}
+
+// ---- Actions ----
+function addCard(col) {
+  const inp = document.getElementById('inp-' + col);
+  const text = inp.value.trim();
+  if (!text) { inp.focus(); return; }
+  tasks.push({ id: nextId++, text, col, tag: selectedTags[col] });
+  inp.value = '';
+  save(); render();
+  showToast('เพิ่มงานแล้ว ✓');
+}
+
+function deleteCard(id) {
+  tasks = tasks.filter(t => t.id !== id);
+  save(); render();
+}
+
+function moveCard(id, col) {
+  const t = tasks.find(t => t.id === id);
+  if (t) { t.col = col; save(); render(); }
+}
+
+function toggleDone(id) {
+  const t = tasks.find(t => t.id === id);
+  if (!t) return;
+  t.col = t.col === 'done' ? 'todo' : 'done';
+  save(); render();
+}
+
+function cycleTag(id) {
+  const t = tasks.find(t => t.id === id);
+  if (!t) return;
+  const idx = t.tag ? TAGS.indexOf(t.tag) : -1;
+  t.tag = TAGS[(idx + 1) % TAGS.length] || null;
+  save(); render();
+}
+
+function clearDone() {
+  const n = tasks.filter(t => t.col === 'done').length;
+  if (n === 0) { showToast('ไม่มีงานใน Done'); return; }
+  tasks = tasks.filter(t => t.col !== 'done');
+  save(); render();
+  showToast(`ล้าง ${n} งานแล้ว`);
+}
+
+// ---- Inline edit ----
+function startEdit(id) {
+  const el = document.getElementById('txt-' + id);
+  el.contentEditable = 'true';
+  el.focus();
+  // place cursor at end
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  window.getSelection().removeAllRanges();
+  window.getSelection().addRange(range);
+}
+
+function endEdit(id) {
+  const el = document.getElementById('txt-' + id);
+  el.contentEditable = 'false';
+  const text = el.textContent.trim();
+  if (text) {
+    const t = tasks.find(t => t.id === id);
+    if (t) { t.text = text; save(); render(); }
+  } else {
+    render();
+  }
+}
+
+function editKey(e, id) {
+  if (e.key === 'Enter') { e.preventDefault(); endEdit(id); }
+  if (e.key === 'Escape') { render(); }
+}
+
+// ---- Drag & Drop ----
+function dragStart(e, id) {
+  dragging = id;
+  e.dataTransfer.effectAllowed = 'move';
+  setTimeout(() => {
+    const el = document.getElementById('card-' + id);
+    if (el) el.classList.add('dragging');
+  }, 0);
+}
+
+function dragEnd() {
+  if (dragging) {
+    const el = document.getElementById('card-' + dragging);
+    if (el) el.classList.remove('dragging');
+  }
+  dragging = null;
+  COLS.forEach(c => document.getElementById('col-' + c).classList.remove('drag-over'));
+}
+
+function onOver(e, col) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.getElementById('col-' + col).classList.add('drag-over');
+}
+
+function onLeave(e, col) {
+  // Only remove if leaving the column itself, not a child
+  if (!document.getElementById('col-' + col).contains(e.relatedTarget)) {
+    document.getElementById('col-' + col).classList.remove('drag-over');
+  }
+}
+
+function onDrop(e, col) {
+  e.preventDefault();
+  if (dragging != null) { moveCard(dragging, col); dragging = null; }
+  COLS.forEach(c => document.getElementById('col-' + c).classList.remove('drag-over'));
+}
+
+// ---- Toast ----
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+// ---- Init ----
+load();
+buildTagPickers();
+render();
+</script>
+</body>
+</html>
